@@ -1,5 +1,3 @@
-# sothanhchu
-
 Option Explicit
 
 Private Const MAX_DIGITS As Long = 300
@@ -13,6 +11,7 @@ Public Function SoThanhChu(ByVal giaTri As Variant, _
     Dim fractionPart As String
     Dim result As String
     Dim unitText As String
+    Dim decimalSeparator As String
     Dim isNegative As Boolean
     Dim isValid As Boolean
     Dim dotPos As Long
@@ -40,8 +39,8 @@ Public Function SoThanhChu(ByVal giaTri As Variant, _
        And valueType <> vbBoolean Then
 
         raw = CStr(giaTri)
-        raw = Replace(raw, _
-                      Application.International(xlDecimalSeparator), ".")
+        decimalSeparator = Mid$(CStr(1.5), 2, 1)
+        raw = Replace(raw, decimalSeparator, ".")
         cheDoDau = "RAW"
     Else
         SoThanhChu = "Invalid input"
@@ -76,10 +75,18 @@ Public Function SoThanhChu(ByVal giaTri As Variant, _
         integerPart = Mid$(integerPart, 2)
     Loop
 
+    Do While Len(fractionPart) > 0 And Right$(fractionPart, 1) = "0"
+        fractionPart = Left$(fractionPart, Len(fractionPart) - 1)
+    Loop
+
     If Len(integerPart) > MAX_DIGITS _
        Or Len(fractionPart) > MAX_DIGITS Then
         SoThanhChu = "Number exceeds processing limit"
         Exit Function
+    End If
+
+    If integerPart = "0" And fractionPart = "" Then
+        isNegative = False
     End If
 
     result = ReadInteger(integerPart)
@@ -112,7 +119,10 @@ Private Function NormalizeNumber(ByVal raw As String, _
     Dim exponentPos As Long
 
     isValid = False
-    s = Trim$(raw)
+
+    s = Replace(raw, ChrW(160), " ")
+    s = Replace(s, ChrW(&H202F), " ")
+    s = Trim$(s)
 
     If Len(s) = 0 Then Exit Function
 
@@ -123,9 +133,9 @@ Private Function NormalizeNumber(ByVal raw As String, _
 
     If Left$(s, 1) = "-" Then
         isNegative = True
-        s = Mid$(s, 2)
+        s = Trim$(Mid$(s, 2))
     ElseIf Left$(s, 1) = "+" Then
-        s = Mid$(s, 2)
+        s = Trim$(Mid$(s, 2))
     End If
 
     If negativeParentheses Then isNegative = True
@@ -210,28 +220,36 @@ Private Function NormalizeAuto(ByVal s As String, _
         End If
     ElseIf dotPos > 0 Or commaPos > 0 Then
         If dotPos > 0 Then
-            decimalMark = "."
-            groupMark = ""
             integerText = Left$(s, dotPos - 1)
             fractionText = Mid$(s, dotPos + 1)
 
             If dotCount > 1 Then
                 decimalMark = ""
                 groupMark = "."
-            ElseIf Len(fractionText) = 3 And Len(integerText) <= 3 Then
+            ElseIf Len(fractionText) = 3 _
+               And Len(integerText) <= 3 _
+               And integerText <> "" _
+               And integerText <> "0" Then
                 Exit Function
+            Else
+                decimalMark = "."
+                groupMark = ""
             End If
         Else
-            decimalMark = ","
-            groupMark = ""
             integerText = Left$(s, commaPos - 1)
             fractionText = Mid$(s, commaPos + 1)
 
             If commaCount > 1 Then
                 decimalMark = ""
                 groupMark = ","
-            ElseIf Len(fractionText) = 3 And Len(integerText) <= 3 Then
+            ElseIf Len(fractionText) = 3 _
+               And Len(integerText) <= 3 _
+               And integerText <> "" _
+               And integerText <> "0" Then
                 Exit Function
+            Else
+                decimalMark = ","
+                groupMark = ""
             End If
         End If
     Else
@@ -248,6 +266,8 @@ Private Function NormalizeScientificMantissa(ByVal s As String, _
     Dim commaPos As Long
     Dim dotCount As Long
     Dim commaCount As Long
+    Dim integerText As String
+    Dim fractionText As String
 
     isValid = False
     dotPos = InStr(1, s, ".")
@@ -264,20 +284,36 @@ Private Function NormalizeScientificMantissa(ByVal s As String, _
                 NormalizeWithSeparators(s, ",", ".", isValid)
         End If
     ElseIf dotPos > 0 Then
-        If dotCount = 1 Then
-            NormalizeScientificMantissa = _
-                NormalizeWithSeparators(s, ".", "", isValid)
-        Else
+        If dotCount > 1 Then
             NormalizeScientificMantissa = _
                 NormalizeWithSeparators(s, "", ".", isValid)
+        Else
+            integerText = Left$(s, dotPos - 1)
+            fractionText = Mid$(s, dotPos + 1)
+
+            If Len(fractionText) = 3 _
+               And Len(integerText) <= 3 _
+               And integerText <> "" _
+               And integerText <> "0" Then Exit Function
+
+            NormalizeScientificMantissa = _
+                NormalizeWithSeparators(s, ".", "", isValid)
         End If
     ElseIf commaPos > 0 Then
-        If commaCount = 1 Then
-            NormalizeScientificMantissa = _
-                NormalizeWithSeparators(s, ",", "", isValid)
-        Else
+        If commaCount > 1 Then
             NormalizeScientificMantissa = _
                 NormalizeWithSeparators(s, "", ",", isValid)
+        Else
+            integerText = Left$(s, commaPos - 1)
+            fractionText = Mid$(s, commaPos + 1)
+
+            If Len(fractionText) = 3 _
+               And Len(integerText) <= 3 _
+               And integerText <> "" _
+               And integerText <> "0" Then Exit Function
+
+            NormalizeScientificMantissa = _
+                NormalizeWithSeparators(s, ",", "", isValid)
         End If
     Else
         NormalizeScientificMantissa = _
@@ -315,6 +351,12 @@ Private Function NormalizeWithSeparators(ByVal s As String, _
     End If
 
     If integerText = "" Then integerText = "0"
+
+    If InStr(integerText, " ") > 0 Then
+        If groupMark <> "" And InStr(integerText, groupMark) > 0 Then Exit Function
+        If Not IsValidGrouping(integerText, " ") Then Exit Function
+        integerText = Replace(integerText, " ", "")
+    End If
 
     If groupMark <> "" And InStr(1, integerText, groupMark) > 0 Then
         If Not IsValidGrouping(integerText, groupMark) Then Exit Function
@@ -436,43 +478,61 @@ Private Function CountChar(ByVal s As String, ByVal charToCount As String) As Lo
 End Function
 
 Private Function ReadInteger(ByVal digits As String) As String
-    Dim groupCount As Long
-    Dim paddedDigits As String
-    Dim position As Long
-    Dim i As Long
-    Dim groupValue As Long
-    Dim scaleIndex As Long
-    Dim result As String
-    Dim hasHigherGroup As Boolean
-
     Do While Len(digits) > 1 And Left$(digits, 1) = "0"
         digits = Mid$(digits, 2)
     Loop
 
     If digits = "" Or digits = "0" Then
         ReadInteger = Word("KHONG")
-        Exit Function
+    Else
+        ReadInteger = ReadBlock(digits, False)
+    End If
+End Function
+
+Private Function ReadBlock(ByVal digits As String, _
+                           ByVal hasHigher As Boolean) As String
+    Dim result As String
+    Dim padded As String
+    Dim groupText As String
+    Dim i As Long
+    Dim groupValue As Long
+
+    Do While Len(digits) > 1 And Left$(digits, 1) = "0"
+        digits = Mid$(digits, 2)
+    Loop
+
+    If digits = "" Or digits = "0" Then Exit Function
+
+    If Len(digits) > 9 Then
+        result = ReadBlock(Left$(digits, Len(digits) - 9), hasHigher)
+
+        If result <> "" Then result = result & " "
+        result = result & Word("TY")
+
+        groupText = ReadBlock(Right$(digits, 9), True)
+        If groupText <> "" Then result = result & ", " & groupText
+    Else
+        padded = Right$("000000000" & digits, 9)
+
+        For i = 0 To 2
+            groupValue = CLng(Mid$(padded, i * 3 + 1, 3))
+
+            If groupValue > 0 Then
+                If result <> "" Then result = result & ", "
+                result = result & ReadThreeDigits(groupValue, hasHigher)
+
+                If i = 0 Then
+                    result = result & " " & Word("TRIEU")
+                ElseIf i = 1 Then
+                    result = result & " " & Word("NGHIN")
+                End If
+
+                hasHigher = True
+            End If
+        Next i
     End If
 
-    groupCount = (Len(digits) + 2) \ 3
-    paddedDigits = String$((groupCount * 3) - Len(digits), "0") & digits
-    position = 1
-
-    For i = 1 To groupCount
-        groupValue = CLng(Mid$(paddedDigits, position, 3))
-        scaleIndex = groupCount - i
-
-        If groupValue > 0 Then
-            If hasHigherGroup Then result = result & " "
-            result = result & ReadThreeDigits(groupValue, hasHigherGroup)
-            result = result & ScaleName(scaleIndex)
-            hasHigherGroup = True
-        End If
-
-        position = position + 3
-    Next i
-
-    ReadInteger = Trim$(result)
+    ReadBlock = Trim$(result)
 End Function
 
 Private Function ReadThreeDigits(ByVal value As Long, _
@@ -544,39 +604,6 @@ Private Function NumberWord(ByVal value As Long) As String
     End Select
 End Function
 
-Private Function ScaleName(ByVal scaleIndex As Long) As String
-    Dim result As String
-    Dim tyCount As Long
-    Dim remainder As Long
-    Dim i As Long
-
-    If scaleIndex <= 0 Then Exit Function
-
-    If scaleIndex = 1 Then
-        ScaleName = " " & Word("NGHIN")
-        Exit Function
-    ElseIf scaleIndex = 2 Then
-        ScaleName = " " & Word("TRIEU")
-        Exit Function
-    End If
-
-    tyCount = scaleIndex \ 3
-    remainder = scaleIndex Mod 3
-
-    If remainder = 1 Then
-        result = Word("NGHIN")
-    ElseIf remainder = 2 Then
-        result = Word("TRIEU")
-    End If
-
-    For i = 1 To tyCount
-        If result <> "" Then result = result & " "
-        result = result & Word("TY")
-    Next i
-
-    ScaleName = " " & result
-End Function
-
 Private Function ReadFraction(ByVal digits As String) As String
     Dim i As Long
     Dim result As String
@@ -634,4 +661,3 @@ End Function
 Private Function W(ByVal codePoint As Long) As String
     W = ChrW(codePoint)
 End Function
-
