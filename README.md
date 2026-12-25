@@ -1,3 +1,5 @@
+Code chuyển số thành chữ excel 
+
 Option Explicit
 
 Private Const MAX_DIGITS As Long = 300
@@ -661,3 +663,4 @@ End Function
 Private Function W(ByVal codePoint As Long) As String
     W = ChrW(codePoint)
 End Function
+
